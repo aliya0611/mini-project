@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard · Smart College Bus{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">ADMIN DASHBOARD</span><h1>Transport overview</h1><p class="muted">Expected passenger counts for {{ today.strftime('%A, %d %B %Y') }}</p></div><span class="status-chip info">Counts update from student reports</span></div>
+<div class="notice"><strong>Reminder:</strong> These figures are expected passengers based on regular schedules and submitted updates. They are not physical boarding counts.</div>
+{% for route in route_summary %}
+<section class="panel section-panel">
+  <div class="section-title-row"><h2>{{ route.route_name }}</h2><span class="small muted">Route-wise summary</span></div>
+  {% for journey in ['Morning', 'Evening'] %}
+    <h3 class="subheading">{{ journey }} slots</h3>
+    <div class="table-wrap"><table><thead><tr><th>Time slot</th><th>Departure</th><th>Bus number</th><th>Expected passengers</th><th>Capacity</th><th>Available places</th></tr></thead><tbody>
+      {% for slot in route.slots if slot.journey == journey %}
+      <tr><td>{{ slot.slot_name }}</td><td>{{ slot.departure_time }}</td><td>{{ slot.bus_number }}</td><td><strong>{{ slot.expected }}</strong></td><td>{{ slot.capacity }}</td><td><span class="capacity-pill {% if slot.available == 0 %}full{% endif %}">{{ slot.available }}</span></td></tr>
+      {% endfor %}
+    </tbody></table></div>
+  {% endfor %}
+</section>
+{% endfor %}
+<section class="panel section-panel">
+  <div class="section-title-row"><h2>Today's travel updates</h2><span class="small muted">Student names are not displayed here</span></div>
+  {% if updates %}
+  <div class="table-wrap"><table><thead><tr><th>Route</th><th>Journey</th><th>Update</th><th>Original slot</th><th>New slot</th><th>Time submitted</th></tr></thead><tbody>
+    {% for update in updates %}<tr><td>{{ update.route_name }}</td><td>{{ update.journey }}</td><td>{{ 'Not travelling' if update.status == 'NOT_TRAVELLING' else 'Slot changed' }}</td><td>{{ update.original_slot }}</td><td>{{ update.selected_slot or '—' }}</td><td>{{ update.updated_at }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty-state"><strong>No travel updates have been submitted today.</strong><p class="muted">Counts currently match the regular schedule.</p></div>{% endif %}
+</section>
+{% endblock %}

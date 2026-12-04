@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Student Dashboard · Smart College Bus{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><span class="eyebrow">STUDENT DASHBOARD</span><h1>Your bus information</h1><p class="muted">{{ today.strftime('%A, %d %B %Y') }} · {{ student.route_name }} · {{ student.stop_name }}</p></div>
+  <span class="status-chip">Private student view</span>
+</div>
+<div class="notice"><strong>How it works:</strong> Your regular schedule is used automatically. Update only when you will not travel or need a different slot for today.</div>
+
+<div class="journey-grid">
+{% for item in journeys %}
+  <section class="panel journey-card">
+    <div class="section-title-row"><div><span class="eyebrow">{{ item.journey|upper }} JOURNEY</span><h2>{{ item.regular_slot.slot_name }}</h2></div><span class="status-chip {% if item.update and item.update.status == 'NOT_TRAVELLING' %}warning{% elif item.update and item.update.status == 'SWITCHED' %}info{% else %}success{% endif %}">{{ item.status_label }}</span></div>
+    <div class="bus-highlight">
+      {% if item.update and item.update.status == 'NOT_TRAVELLING' %}
+        <span class="muted">You marked this journey as not travelling today.</span>
+        <strong>{{ item.regular_bus.bus_number if item.regular_bus else 'Bus not assigned' }}</strong>
+      {% elif item.update and item.update.status == 'SWITCHED' %}
+        {% set active = namespace(bus=none, slot=none) %}
+        {% for opt in item.options %}{% if opt.id == item.update.selected_slot_id %}{% set active.bus = opt.bus_number %}{% set active.slot = opt %}{% endif %}{% endfor %}
+        <span class="muted">Temporary slot for today</span>
+        <strong>{{ active.bus or 'Bus not assigned' }}</strong>
+        {% if active.slot %}<span>{{ active.slot.slot_name }} · {{ active.slot.departure_time }}</span>{% endif %}
+      {% else %}
+        <span class="muted">Your regular bus</span>
+        <strong>{{ item.regular_bus.bus_number if item.regular_bus else 'Bus not assigned' }}</strong>
+        <span>{{ item.regular_slot.slot_name }} · {{ item.regular_slot.departure_time }}</span>
+      {% endif %}
+    </div>
+    <div class="count-row"><span>Expected passengers in regular slot</span><strong>{{ item.expected }}</strong></div>
+    {% if day_is_scheduled %}
+    <div class="update-actions">
+      <form method="post" action="{{ url_for('student_update') }}">
+        <input type="hidden" name="journey" value="{{ item.journey }}"><input type="hidden" name="action" value="absent">
+        <button class="button secondary full" type="submit" {% if item.update and item.update.status == 'NOT_TRAVELLING' %}disabled{% endif %}>Not travelling today</button>
+      </form>
+      <form method="post" action="{{ url_for('student_update') }}" class="switch-form">
+        <input type="hidden" name="journey" value="{{ item.journey }}"><input type="hidden" name="action" value="switch">
+        <label for="slot-{{ item.journey }}">Change to another slot</label>
+        <select id="slot-{{ item.journey }}" name="selected_slot_id" required>
+          <option value="">Select available slot</option>
+          {% for option in item.options %}
+            {% if option.id != (item.regular_slot.id) %}
+              <option value="{{ option.id }}">{{ option.slot_name }} · {{ option.departure_time }} · {{ option.bus_number }} · {{ option.available }} places left</option>
+            {% endif %}
+          {% endfor %}
+        </select>
+        <button class="button primary full" type="submit">Request slot change</button>
+      </form>
+    </div>
+    {% else %}
+      <p class="small muted">No regular journey is scheduled for today.</p>
+    {% endif %}
+    {% if item.update %}
+    <form method="post" action="{{ url_for('student_update') }}" class="restore-form">
+      <input type="hidden" name="journey" value="{{ item.journey }}"><input type="hidden" name="action" value="restore">
+      <button class="text-button" type="submit">Restore regular slot for today</button>
+    </form>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
+
+<section class="panel section-panel">
+  <div class="section-title-row"><div><span class="eyebrow">BUS LOCATION</span><h2>Active buses on {{ student.route_name }}</h2></div><span class="small muted">Driver GPS demo</span></div>
+  {% if active_locations %}
+    <div id="map" class="map"></div>
+    <div class="location-list">
+    {% for loc in active_locations %}
+      <div class="location-item"><strong>{{ loc.bus_number }}</strong><span>{{ loc.journey }} · {{ loc.slot_name }}</span><span class="small muted">Updated {{ loc.updated_at }}</span></div>
+    {% endfor %}
+    </div>
+    <script id="locations-data" type="application/json">{{ active_locations|tojson }}</script>
+  {% else %}
+    <div class="empty-state"><strong>No active bus location is available right now.</strong><p class="muted">The driver must log in and start location sharing for the bus.</p></div>
+  {% endif %}
+</section>
+
+<section class="panel section-panel">
+  <div class="section-title-row"><div><span class="eyebrow">SLOT AVAILABILITY</span><h2>Your route's daily count</h2></div></div>
+  {% for item in journeys %}
+    <h3 class="subheading">{{ item.journey }} slots</h3>
+    <div class="table-wrap"><table><thead><tr><th>Slot</th><th>Departure</th><th>Bus number</th><th>Expected</th><th>Capacity</th><th>Available</th></tr></thead><tbody>
+      {% for option in item.options %}<tr><td>{{ option.slot_name }}</td><td>{{ option.departure_time }}</td><td>{{ option.bus_number }}</td><td>{{ option.expected }}</td><td>{{ option.capacity }}</td><td>{{ option.available }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% endfor %}
+</section>
+{% endblock %}
+{% block scripts %}
+{% if active_locations %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const locations = JSON.parse(document.getElementById('locations-data').textContent);
+  const first = locations[0];
+  const map = L.map('map').setView([first.latitude, first.longitude], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  locations.forEach(loc => L.marker([loc.latitude, loc.longitude]).addTo(map).bindPopup(`${loc.bus_number} · ${loc.journey} ${loc.slot_name}`));
+</script>
+{% endif %}
+{% endblock %}

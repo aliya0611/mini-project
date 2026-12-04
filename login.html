@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Login · Smart College Bus{% endblock %}
+{% block content %}
+<section class="login-layout">
+  <div class="login-intro">
+    <span class="eyebrow">COLLEGE TRANSPORTATION PORTAL</span>
+    <h1>One place for bus routes, time slots and travel updates.</h1>
+    <p>Students can view their route bus, report when they will not travel, or request a temporary slot change. The system updates expected passenger counts automatically.</p>
+    <div class="feature-pills"><span>Route-wise buses</span><span>Flexible slots</span><span>Live tracking demo</span></div>
+  </div>
+  <form class="panel login-panel" method="post">
+    <h2>Sign in</h2>
+    <p class="muted">Use one of the demo accounts listed in the README.</p>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="button primary full" type="submit">Log in</button>
+    <p class="small muted">For local demonstration only. Change the sample credentials before using real data.</p>
+  </form>
+</section>
+{% endblock %}

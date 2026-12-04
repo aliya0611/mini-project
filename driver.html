@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Driver Dashboard · Smart College Bus{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">DRIVER DASHBOARD</span><h1>Bus location sharing</h1><p class="muted">Start sharing when your trip begins. Stop sharing when the trip ends.</p></div><span class="status-chip {% if driver.is_active %}success{% else %}warning{% endif %}">{{ 'Sharing active' if driver.is_active else 'Not sharing' }}</span></div>
+<section class="panel driver-panel">
+  <span class="eyebrow">YOUR ASSIGNED BUS</span>
+  <h2>{{ driver.bus_number }}</h2>
+  <div class="driver-facts"><div><span>Route</span><strong>{{ driver.route_name }}</strong></div><div><span>Journey</span><strong>{{ driver.journey }} · {{ driver.slot_name }}</strong></div><div><span>Departure</span><strong>{{ driver.departure_time }}</strong></div></div>
+  <div class="driver-controls"><button id="start-sharing" class="button primary" type="button">Start location sharing</button><button id="stop-sharing" class="button secondary" type="button">Stop trip</button></div>
+  <p id="gps-status" class="notice" role="status">Allow location permission when your browser asks for it. Keep this page open while sharing.</p>
+  <p class="small muted">This demo uses the GPS of the driver's phone. Location sharing needs browser location permission and an internet connection. For local testing, use localhost or HTTPS.</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+let watchId = null;
+let active = false;
+const statusBox = document.getElementById('gps-status');
+async function sendLocation(position, isActive) {
+  const response = await fetch('{{ url_for("update_driver_location") }}', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({latitude: position.coords.latitude, longitude: position.coords.longitude, active: isActive})
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(result.message || 'Could not update location.');
+}
+function startSharing() {
+  if (!navigator.geolocation) { statusBox.textContent = 'Geolocation is not supported by this browser.'; return; }
+  if (watchId !== null) return;
+  active = true;
+  statusBox.textContent = 'Waiting for GPS location…';
+  watchId = navigator.geolocation.watchPosition(async position => {
+    try {
+      await sendLocation(position, true);
+      statusBox.textContent = `Location shared. Accuracy: about ${Math.round(position.coords.accuracy)} metres.`;
+    } catch (error) { statusBox.textContent = error.message; }
+  }, error => {
+    statusBox.textContent = `GPS error: ${error.message}`;
+  }, {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
+}
+async function stopSharing() {
+  if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  try {
+    const response = await fetch('{{ url_for("update_driver_location") }}', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({active: false})
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.message || 'Could not stop the trip.');
+    statusBox.textContent = 'Trip ended. Location sharing is off.';
+  } catch (error) { statusBox.textContent = error.message; }
+}
+document.getElementById('start-sharing').addEventListener('click', startSharing);
+document.getElementById('stop-sharing').addEventListener('click', stopSharing);
+</script>
+{% endblock %}
